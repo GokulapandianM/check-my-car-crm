@@ -18,46 +18,26 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { OnboardingBackgroundVerificationStatus, OnboardingDocumentKey } from "@/types/onboarding";
+import type {
+  OnboardingBackgroundVerificationStatus,
+  OnboardingDocumentKey,
+  UploadedDocument,
+} from "@/types/onboarding";
 
 interface DocumentFieldDef {
   key: OnboardingDocumentKey;
   label: string;
   description?: string;
   required: boolean;
-  accept?: string;
-  maxSizeMb?: number;
-  minDimension?: number;
 }
 
+// One upload per document — a single PDF or a photo/scan holding both
+// sides is fine.
 const DOCUMENT_FIELDS: DocumentFieldDef[] = [
-  { key: "aadhaarFront", label: "Aadhaar Card (Front)", required: true },
-  { key: "aadhaarBack", label: "Aadhaar Card (Back)", required: true },
-  { key: "panCard", label: "PAN Card", required: true },
-  { key: "drivingLicenseFront", label: "Driving License (Front)", required: true },
-  { key: "drivingLicenseBack", label: "Driving License (Back)", required: true },
-  {
-    key: "recentPhoto",
-    label: "Recent Photograph",
-    description: "Min 500×500px, max 2MB",
-    required: true,
-    accept: "image/jpeg,image/png",
-    maxSizeMb: 2,
-    minDimension: 500,
-  },
-  {
-    key: "addressProof",
-    label: "Address Proof",
-    description: "Utility bill, rent agreement, or bank statement",
-    required: false,
-  },
-  {
-    key: "policeVerification",
-    label: "Police Verification",
-    description: "Can be added later",
-    required: false,
-    accept: "application/pdf",
-  },
+  { key: "aadhaar", label: "Aadhaar Card", description: "PDF or image (both sides)", required: true },
+  { key: "drivingLicense", label: "Driving Licence", description: "PDF or image (both sides)", required: true },
+  { key: "panCard", label: "PAN Card", description: "PDF or image", required: true },
+  { key: "policeVerification", label: "Police Verification", description: "Optional — can be added later", required: false },
 ];
 
 const STATUS_OPTIONS: { value: OnboardingBackgroundVerificationStatus; label: string }[] = [
@@ -97,7 +77,7 @@ export function DocumentsStep({ onValidityChange }: DocumentsStepProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [values]);
 
-  function handleDocumentChange(key: OnboardingDocumentKey, file: File | null) {
+  function handleDocumentChange(key: OnboardingDocumentKey, file: UploadedDocument | null) {
     setValue(`documents.${key}`, file, { shouldValidate: true });
     updateDocument(key, file);
   }
@@ -115,9 +95,6 @@ export function DocumentsStep({ onValidityChange }: DocumentsStepProps) {
               required={field.required}
               file={values.documents?.[field.key] ?? null}
               onChange={(file) => handleDocumentChange(field.key, file)}
-              accept={field.accept}
-              maxSizeMb={field.maxSizeMb}
-              minDimension={field.minDimension}
             />
             <FieldError message={errors.documents?.[field.key]?.message as string | undefined} />
           </div>

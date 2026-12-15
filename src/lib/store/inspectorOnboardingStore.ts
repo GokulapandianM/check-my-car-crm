@@ -7,42 +7,33 @@ import type {
   OnboardingCertification,
   OnboardingDocumentKey,
   OnboardingGender,
-  OnboardingPayoutFrequency,
+  UploadedDocument,
 } from "@/types/onboarding";
 
-// Data-fetching (draft save/load, inspector creation, OTP, IFSC lookup)
-// deliberately does NOT live in this store as async actions, unlike the
-// mega-prompt's own sketch — this app's standing rule is "React Query for
-// ALL data fetching" (authStore's async `login` predates that convention
-// and is the one grandfathered exception). Phase C's hooks read from this
-// store via `useInspectorOnboardingStore.getState()` and call the
-// mutation actions below (`setDraftId`, etc.) on success instead.
+// Data fetching (uploads, inspector creation) lives in React Query hooks,
+// not here — this store only holds the form's state. Files are uploaded as
+// soon as they're picked, so the store holds UploadedDocument references
+// (plain JSON), which means the whole form — documents included — survives
+// a reload via the persist middleware below.
 
-export type OnboardingDocumentFiles = Record<OnboardingDocumentKey, File | null>;
+export type OnboardingDocuments = Record<OnboardingDocumentKey, UploadedDocument | null>;
 
-const EMPTY_DOCUMENTS: OnboardingDocumentFiles = {
-  aadhaarFront: null,
-  aadhaarBack: null,
+const EMPTY_DOCUMENTS: OnboardingDocuments = {
+  aadhaar: null,
   panCard: null,
-  drivingLicenseFront: null,
-  drivingLicenseBack: null,
-  addressProof: null,
-  recentPhoto: null,
+  drivingLicense: null,
   policeVerification: null,
 };
 
 export interface OnboardingData {
   // Step 1 — Personal Info
-  profilePhoto: File | null;
+  profilePhoto: UploadedDocument | null;
   fullName: string;
   dateOfBirth: string;
   gender: OnboardingGender | null;
-  // 10-digit local number, no country code — the API layer composes the
-  // "+91 …" form already used by every existing Inspector record.
+  // 10-digit local number, no country code — "+91" is added on submit.
   phone: string;
-  isPhoneVerified: boolean;
   email: string;
-  isEmailVerified: boolean;
   alternatePhone: string;
   addressLine1: string;
   addressLine2: string;
@@ -58,11 +49,9 @@ export interface OnboardingData {
   assignedCities: string[];
   serviceRadius: number;
   availability: AvailabilityGrid;
-  hourlyRate: number;
-  perInspectionRate: number;
 
   // Step 3 — Documents
-  documents: OnboardingDocumentFiles;
+  documents: OnboardingDocuments;
   backgroundVerificationStatus: OnboardingBackgroundVerificationStatus;
   adminNotes: string;
 
@@ -72,14 +61,9 @@ export interface OnboardingData {
   accountNumber: string;
   confirmAccountNumber: string;
   ifscCode: string;
-  branchName: string;
   accountType: OnboardingAccountType;
   upiId: string;
-  isUpiVerified: boolean;
-  commissionPercent: number;
-  payoutFrequency: OnboardingPayoutFrequency;
-  tdsApplicable: boolean;
-  agreementFile: File | null;
+  agreementFile: UploadedDocument | null;
   agreementSignedConsent: boolean;
   bgVerificationConsent: boolean;
   bankDetailsConfirmed: boolean;
@@ -91,9 +75,7 @@ const initialData: OnboardingData = {
   dateOfBirth: "",
   gender: null,
   phone: "",
-  isPhoneVerified: false,
   email: "",
-  isEmailVerified: false,
   alternatePhone: "",
   addressLine1: "",
   addressLine2: "",
@@ -108,8 +90,6 @@ const initialData: OnboardingData = {
   assignedCities: [],
   serviceRadius: 15,
   availability: {},
-  hourlyRate: 0,
-  perInspectionRate: 0,
 
   documents: EMPTY_DOCUMENTS,
   backgroundVerificationStatus: "pending",
@@ -120,13 +100,8 @@ const initialData: OnboardingData = {
   accountNumber: "",
   confirmAccountNumber: "",
   ifscCode: "",
-  branchName: "",
   accountType: "savings",
   upiId: "",
-  isUpiVerified: false,
-  commissionPercent: 70,
-  payoutFrequency: "monthly",
-  tdsApplicable: false,
   agreementFile: null,
   agreementSignedConsent: false,
   bgVerificationConsent: false,
@@ -136,23 +111,17 @@ const initialData: OnboardingData = {
 interface OnboardingMeta {
   currentStep: number;
   // Steps beyond this haven't been validated forward into yet — the step
-  // rail uses it to block jumping ahead (Phase A's reconciliation).
+  // rail uses it to block jumping ahead.
   furthestStep: number;
-  draftId: string | null;
   hasHydrated: boolean;
 }
 
 interface OnboardingActions {
   setStep: (step: number) => void;
   updateField: <K extends keyof OnboardingData>(field: K, value: OnboardingData[K]) => void;
-  updateDocument: (key: OnboardingDocumentKey, file: File | null) => void;
-  setDraftId: (id: string | null) => void;
+  updateDocument: (key: OnboardingDocumentKey, file: UploadedDocument | null) => void;
   setHasHydrated: (value: boolean) => void;
   resetOnboarding: () => void;
-  // Restores a server-saved draft (Partial since it's an opaque JSON blob
-  // the caller has already sanity-checked) — files are never part of it,
-  // same reasoning as the persist middleware's own file-stripping.
-  loadDraftData: (data: Partial<OnboardingData>, draftId: string) => void;
 }
 
 export type InspectorOnboardingState = OnboardingData & OnboardingMeta & OnboardingActions;
@@ -160,7 +129,6 @@ export type InspectorOnboardingState = OnboardingData & OnboardingMeta & Onboard
 const initialMeta: OnboardingMeta = {
   currentStep: 1,
   furthestStep: 1,
-  draftId: null,
   hasHydrated: false,
 };
 
@@ -184,38 +152,26 @@ export const useInspectorOnboardingStore = create<InspectorOnboardingState>()(
       updateDocument: (key, file) =>
         set((s) => ({ documents: { ...s.documents, [key]: file } })),
 
-      setDraftId: (id) => set({ draftId: id }),
-
       setHasHydrated: (value) => set({ hasHydrated: value }),
 
       resetOnboarding: () => set({ ...initialData, ...initialMeta, hasHydrated: true }),
-
-      loadDraftData: (data, draftId) =>
-        set({ ...initialData, ...data, currentStep: 1, furthestStep: 1, draftId, hasHydrated: true }),
     }),
     {
       name: "crm-inspector-onboarding-storage",
+      // v2: documents became uploaded-file references and several fields
+      // were removed — an older saved draft has an incompatible shape, so
+      // it's discarded rather than half-loaded.
+      version: 2,
+      migrate: () => ({ ...initialData, ...initialMeta }) as InspectorOnboardingState,
       storage: createJSONStorage(() => (typeof window !== "undefined" ? window.localStorage : noopStorage)),
-      // File objects can't survive a localStorage round-trip — stripped
-      // out on write so a restored draft honestly shows those uploads as
-      // empty again, rather than silently pretending they persisted.
-      partialize: (state) => stripFilesForPersistence(state),
+      partialize: (state) => {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { hasHydrated, ...rest } = state;
+        return rest;
+      },
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);
       },
     }
   )
 );
-
-// Shared by the persist middleware above and the manual "Save as Draft"
-// button (which sends the same non-file snapshot to the mock backend) —
-// one place doing the stripping instead of two copies drifting apart.
-export function stripFilesForPersistence<T extends OnboardingData>(state: T): T {
-  return {
-    ...state,
-    profilePhoto: null,
-    agreementFile: null,
-    documents: EMPTY_DOCUMENTS,
-    certifications: state.certifications.map((c) => ({ ...c, file: null })),
-  };
-}

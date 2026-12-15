@@ -1,69 +1,44 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Camera, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Camera, Loader2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
+import { useUploadDocument } from "@/lib/hooks/useUploadDocument";
+import type { UploadedDocument } from "@/types/onboarding";
 
 export interface ProfilePhotoUploadProps {
-  photo: File | null;
-  onChange: (file: File | null) => void;
+  photo: UploadedDocument | null;
+  onChange: (file: UploadedDocument | null) => void;
   size?: number;
 }
 
-const ACCEPTED_TYPES = ["image/jpeg", "image/png"];
+const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_SIZE_MB = 5;
-const MIN_DIMENSION = 500;
 
-function validateDimensions(file: File): Promise<boolean> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(img.naturalWidth >= MIN_DIMENSION && img.naturalHeight >= MIN_DIMENSION);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve(false);
-    };
-    img.src = url;
-  });
-}
-
-/** Circular profile-photo dropzone — drag & drop, 500×500px minimum, 5MB max, JPG/PNG only. */
+/** Circular profile-photo dropzone — uploads on pick, JPG/PNG/WebP up to 5MB. */
 export function ProfilePhotoUpload({ photo, onChange, size = 96 }: ProfilePhotoUploadProps) {
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!photo) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(photo);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [photo]);
+  const upload = useUploadDocument();
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
     if (!ACCEPTED_TYPES.includes(file.type)) {
-      toast.error("Photo must be a JPG or PNG file");
+      toast.error("Photo must be a JPG, PNG or WebP image");
       return;
     }
     if (file.size > MAX_SIZE_MB * 1024 * 1024) {
       toast.error(`Photo must be under ${MAX_SIZE_MB}MB`);
       return;
     }
-    const dimensionsOk = await validateDimensions(file);
-    if (!dimensionsOk) {
-      toast.error(`Photo must be at least ${MIN_DIMENSION}×${MIN_DIMENSION}px`);
-      return;
+    const uploaded = await upload.mutateAsync(file).catch(() => null);
+    if (uploaded) {
+      setPreviewFailed(false);
+      onChange(uploaded);
     }
-    onChange(file);
   }
 
   return (
@@ -90,13 +65,22 @@ export function ProfilePhotoUpload({ photo, onChange, size = 96 }: ProfilePhotoU
         )}
         style={{ width: size, height: size }}
       >
-        {previewUrl ? (
+        {upload.isPending ? (
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        ) : photo && !previewFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={previewUrl} alt="Profile preview" className="h-full w-full object-cover" />
+          <img
+            src={photo.url}
+            alt="Profile preview"
+            onError={() => setPreviewFailed(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : photo ? (
+          <span className="px-2 text-center text-[11px] font-semibold text-success">Photo uploaded</span>
         ) : (
           <Camera className="h-6 w-6" />
         )}
-        {photo && (
+        {photo && !upload.isPending && (
           <button
             type="button"
             aria-label="Remove photo"
@@ -111,17 +95,26 @@ export function ProfilePhotoUpload({ photo, onChange, size = 96 }: ProfilePhotoU
         )}
       </div>
       <div>
-        <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} className="h-[38px] rounded-[9px] text-[13px]">
-          Upload Photo
+        <Button
+          type="button"
+          variant="outline"
+          disabled={upload.isPending}
+          onClick={() => inputRef.current?.click()}
+          className="h-[38px] rounded-[9px] text-[13px]"
+        >
+          {upload.isPending ? "Uploading…" : photo ? "Change Photo" : "Upload Photo"}
         </Button>
-        <p className="mt-1.5 text-[11.5px] text-muted-foreground">JPG/PNG, min 500×500px, max {MAX_SIZE_MB}MB</p>
+        <p className="mt-1.5 text-[11.5px] text-muted-foreground">JPG, PNG or WebP, max {MAX_SIZE_MB}MB</p>
       </div>
       <input
         ref={inputRef}
         type="file"
         accept={ACCEPTED_TYPES.join(",")}
         className="hidden"
-        onChange={(e) => void handleFile(e.target.files?.[0])}
+        onChange={(e) => {
+          void handleFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
       />
     </div>
   );

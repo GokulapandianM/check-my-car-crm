@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { UploadCloud, X } from "lucide-react";
+import { Eye, Loader2, UploadCloud, X } from "lucide-react";
+import toast from "react-hot-toast";
+import { openUploadedDocument, useUploadDocument } from "@/lib/hooks/useUploadDocument";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,7 +36,7 @@ export interface CertificationEntryProps {
   onDelete: () => void;
 }
 
-/** One dynamic certification row — name (dropdown + "Other" free text), authority, issue/expiry dates, PDF upload, delete. */
+/** One dynamic certification row — name (dropdown + "Other" free text), authority, issue/expiry dates, certificate upload, delete. */
 export function CertificationEntry({ certification, onChange, onDelete }: CertificationEntryProps) {
   // Whether "Other" is the active dropdown choice — kept as its own bit
   // of UI state because `certification.name` alone can't tell "nothing
@@ -43,7 +45,18 @@ export function CertificationEntry({ certification, onChange, onDelete }: Certif
   const [otherSelected, setOtherSelected] = useState(
     certification.name !== "" && !PRESET_OPTIONS.includes(certification.name)
   );
+  const upload = useUploadDocument();
   const expiryDays = daysUntil(certification.expiryDate);
+
+  async function handleFile(file: File | undefined) {
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Certificate must be under 10MB");
+      return;
+    }
+    const uploaded = await upload.mutateAsync(file).catch(() => null);
+    if (uploaded) onChange({ file: uploaded });
+  }
   const expiringSoon = expiryDays != null && expiryDays >= 0 && expiryDays <= EXPIRY_WARNING_DAYS;
 
   return (
@@ -105,21 +118,39 @@ export function CertificationEntry({ certification, onChange, onDelete }: Certif
           onChange={(e) => onChange({ expiryDate: e.target.value })}
           className="h-[42px] rounded-[9px] text-[13.5px]"
         />
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => document.getElementById(`cert-file-${certification.id}`)?.click()}
-          className="col-span-full h-10 gap-1.5 rounded-[9px] border-dashed text-[12.5px] text-muted-foreground"
-        >
-          <UploadCloud className="h-3.5 w-3.5" />
-          {certification.file ? certification.file.name : "Upload Certificate PDF"}
-        </Button>
+        <div className="col-span-full flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={upload.isPending}
+            onClick={() => document.getElementById(`cert-file-${certification.id}`)?.click()}
+            className="h-10 min-w-0 flex-1 gap-1.5 rounded-[9px] border-dashed text-[12.5px] text-muted-foreground"
+          >
+            {upload.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
+            <span className="truncate">
+              {upload.isPending ? "Uploading…" : certification.file ? certification.file.fileName : "Upload Certificate (PDF or image)"}
+            </span>
+          </Button>
+          {certification.file && !upload.isPending && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => certification.file && void openUploadedDocument(certification.file)}
+              className="h-10 shrink-0 gap-1 rounded-[9px] text-[12.5px]"
+            >
+              <Eye className="h-3.5 w-3.5" /> View
+            </Button>
+          )}
+        </div>
         <input
           id={`cert-file-${certification.id}`}
           type="file"
-          accept="application/pdf,image/jpeg,image/png"
+          accept="application/pdf,image/jpeg,image/png,image/webp"
           className="hidden"
-          onChange={(e) => onChange({ file: e.target.files?.[0] ?? null })}
+          onChange={(e) => {
+            void handleFile(e.target.files?.[0]);
+            e.target.value = "";
+          }}
         />
       </div>
 

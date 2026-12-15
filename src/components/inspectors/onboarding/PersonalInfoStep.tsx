@@ -1,15 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2, Loader2 } from "lucide-react";
 import { personalInfoSchema, type PersonalInfoFormValues } from "@/lib/validations/inspectorOnboarding";
 import { useInspectorOnboardingStore } from "@/lib/store/inspectorOnboardingStore";
-import { useVerifyEmail } from "@/lib/hooks/useVerifyEmail";
 import { ProfilePhotoUpload } from "./ProfilePhotoUpload";
 import { PillGroup } from "./PillGroup";
-import { OtpModal } from "./OtpModal";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -39,11 +36,9 @@ function FieldError({ message }: { message?: string }) {
 
 export function PersonalInfoStep({ onValidityChange }: PersonalInfoStepProps) {
   const {
-    profilePhoto, fullName, dateOfBirth, gender, phone, isPhoneVerified, email, isEmailVerified,
+    profilePhoto, fullName, dateOfBirth, gender, phone, email,
     alternatePhone, addressLine1, addressLine2, city, state: stateName, pincode, updateField,
   } = useInspectorOnboardingStore();
-  const verifyEmail = useVerifyEmail();
-  const [otpOpen, setOtpOpen] = useState(false);
 
   const {
     register,
@@ -59,9 +54,7 @@ export function PersonalInfoStep({ onValidityChange }: PersonalInfoStepProps) {
       dateOfBirth,
       gender: gender ?? undefined,
       phone,
-      isPhoneVerified: (isPhoneVerified as true) || undefined,
       email,
-      isEmailVerified: (isEmailVerified as true) || undefined,
       alternatePhone,
       addressLine1,
       addressLine2,
@@ -82,25 +75,7 @@ export function PersonalInfoStep({ onValidityChange }: PersonalInfoStepProps) {
     const digitsOnly = raw.replace(/\D/g, "").slice(0, 10);
     setValue("phone", digitsOnly, { shouldValidate: true });
     updateField("phone", digitsOnly);
-    if (values.isPhoneVerified) {
-      setValue("isPhoneVerified", undefined as unknown as true, { shouldValidate: true });
-      updateField("isPhoneVerified", false);
-    }
   }
-
-  function handlePhoneVerified() {
-    setValue("isPhoneVerified", true, { shouldValidate: true });
-    updateField("isPhoneVerified", true);
-  }
-
-  function handleVerifyEmail() {
-    if (!values.email) return;
-    verifyEmail.mutate(values.email, {
-      onSuccess: () => setValue("isEmailVerified", true, { shouldValidate: true }),
-    });
-  }
-
-  const isPhoneValidFormat = /^[6-9]\d{9}$/.test(values.phone ?? "");
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -165,63 +140,19 @@ export function PersonalInfoStep({ onValidityChange }: PersonalInfoStepProps) {
               placeholder="98765 43210"
               className="h-12 flex-1 rounded-[10px] text-[14.5px]"
             />
-            {values.isPhoneVerified ? (
-              <div className="flex h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] border-[1.5px] border-success/30 bg-[#DCFCE7] px-3.5 text-sm font-semibold text-success">
-                <CheckCircle2 className="h-4 w-4" /> Verified
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setOtpOpen(true)}
-                disabled={!isPhoneValidFormat}
-                className="h-12 shrink-0 whitespace-nowrap rounded-[10px] border-[1.5px] border-primary px-4 text-[13px] font-semibold text-primary transition-colors disabled:cursor-not-allowed disabled:border-border disabled:text-muted-foreground"
-              >
-                Verify
-              </button>
-            )}
           </div>
           <FieldError message={errors.phone?.message} />
-          {!errors.phone && errors.isPhoneVerified && !values.isPhoneVerified && (
-            <FieldError message={errors.isPhoneVerified.message} />
-          )}
         </div>
 
         <div>
           <Label className="mb-2 block text-[13px] font-semibold">Email Address</Label>
-          <div className="flex gap-2">
-            <Input
-              type="email"
-              placeholder="name@email.com"
-              className="h-12 flex-1 rounded-[10px] text-[14.5px]"
-              {...register("email", {
-                onChange: (e) => {
-                  updateField("email", e.target.value);
-                  if (values.isEmailVerified) {
-                    setValue("isEmailVerified", undefined as unknown as true, { shouldValidate: true });
-                    updateField("isEmailVerified", false);
-                  }
-                },
-              })}
-            />
-            {values.isEmailVerified ? (
-              <div className="flex h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] border-[1.5px] border-success/30 bg-[#DCFCE7] px-3.5 text-sm font-semibold text-success">
-                <CheckCircle2 className="h-4 w-4" /> Verified
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleVerifyEmail}
-                disabled={!values.email || !/\S+@\S+\.\S+/.test(values.email) || verifyEmail.isPending}
-                className="flex h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] border-[1.5px] border-primary px-4 text-[13px] font-semibold text-primary transition-colors disabled:cursor-not-allowed disabled:border-border disabled:text-muted-foreground"
-              >
-                {verifyEmail.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Verify
-              </button>
-            )}
-          </div>
+          <Input
+            type="email"
+            placeholder="name@email.com"
+            className="h-12 rounded-[10px] text-[14.5px]"
+            {...register("email", { onChange: (e) => updateField("email", e.target.value) })}
+          />
           <FieldError message={errors.email?.message} />
-          {!errors.email && errors.isEmailVerified && !values.isEmailVerified && (
-            <FieldError message={errors.isEmailVerified.message} />
-          )}
         </div>
       </div>
 
@@ -300,8 +231,6 @@ export function PersonalInfoStep({ onValidityChange }: PersonalInfoStepProps) {
           <FieldError message={errors.pincode?.message} />
         </div>
       </div>
-
-      <OtpModal open={otpOpen} onOpenChange={setOtpOpen} phone={values.phone ?? ""} onVerified={handlePhoneVerified} />
     </div>
   );
 }

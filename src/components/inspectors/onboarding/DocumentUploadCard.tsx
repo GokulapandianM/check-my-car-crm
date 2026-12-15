@@ -1,27 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { FileText, UploadCloud } from "lucide-react";
+import { useRef, useState } from "react";
+import { Eye, FileText, Loader2, UploadCloud } from "lucide-react";
 import toast from "react-hot-toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
+import { openUploadedDocument, useUploadDocument } from "@/lib/hooks/useUploadDocument";
+import type { UploadedDocument } from "@/types/onboarding";
+
+const DEFAULT_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 
 export interface DocumentUploadCardProps {
   label: string;
   description?: string;
   required: boolean;
-  file: File | null;
-  onChange: (file: File | null) => void;
+  file: UploadedDocument | null;
+  onChange: (file: UploadedDocument | null) => void;
   accept?: string;
   maxSizeMb?: number;
-  // Only meaningful for image uploads (e.g. Recent Photograph's 500×500px
-  // floor) — skipped entirely for non-image accept types.
-  minDimension?: number;
-  // Purely a display hook — this component doesn't run any upload timer
-  // itself; whatever composes it (a later phase's mock-upload flow)
-  // supplies the number if it wants a progress bar shown.
-  uploadProgress?: number;
 }
 
 function formatSize(bytes: number): string {
@@ -30,27 +27,10 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function validateMinDimension(file: File, minDimension: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(img.naturalWidth >= minDimension && img.naturalHeight >= minDimension);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve(false);
-    };
-    img.src = url;
-  });
-}
-
 /**
- * Single document dropzone — empty (dashed, "drag or browse") vs.
- * uploaded (filename/size, thumbnail if it's an image, Replace/Remove).
- * Reusable beyond onboarding (vehicle docs, report attachments), so it
- * takes no onboarding-specific props — just a file + a change handler.
+ * Single document dropzone. The picked file is uploaded to the backend
+ * straight away; once stored, it shows a thumbnail (images) or a PDF icon,
+ * with View / Replace / Remove.
  */
 export function DocumentUploadCard({
   label,
@@ -58,45 +38,32 @@ export function DocumentUploadCard({
   required,
   file,
   onChange,
-  accept = "image/jpeg,image/png,application/pdf",
-  maxSizeMb = 5,
-  minDimension,
-  uploadProgress,
+  accept = DEFAULT_ACCEPT,
+  maxSizeMb = 10,
 }: DocumentUploadCardProps) {
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!file || !file.type.startsWith("image/")) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+  const upload = useUploadDocument();
 
   async function handleFile(candidate: File | undefined) {
     if (!candidate) return;
-    const acceptedTypes = accept.split(",");
-    if (!acceptedTypes.includes(candidate.type)) {
-      toast.error(`${label}: unsupported file type`);
+    if (!accept.split(",").includes(candidate.type)) {
+      toast.error(`${label}: please upload ${accept.includes("image") ? "a JPG, PNG or PDF" : "a PDF"} file`);
       return;
     }
     if (candidate.size > maxSizeMb * 1024 * 1024) {
       toast.error(`${label} must be under ${maxSizeMb}MB`);
       return;
     }
-    if (minDimension && candidate.type.startsWith("image/")) {
-      const dimensionsOk = await validateMinDimension(candidate, minDimension);
-      if (!dimensionsOk) {
-        toast.error(`${label} must be at least ${minDimension}×${minDimension}px`);
-        return;
-      }
+    const uploaded = await upload.mutateAsync(candidate).catch(() => null);
+    if (uploaded) {
+      setThumbnailFailed(false);
+      onChange(uploaded);
     }
-    onChange(candidate);
   }
+
+  const isImage = file?.contentType.startsWith("image/") ?? false;
 
   return (
     <div className="rounded-xl border border-border bg-white p-4">
@@ -111,26 +78,47 @@ export function DocumentUploadCard({
       </div>
       {description && <p className="mt-1 text-[11.5px] text-muted-foreground">{description}</p>}
 
-      {file ? (
-        <div className="mt-3 flex items-center gap-3 rounded-[10px] border border-[#DCFCE7] bg-[#F0FDF4] p-2.5">
-          {previewUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={previewUrl} alt={label} className="h-10 w-10 shrink-0 rounded-md object-cover" />
-          ) : (
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white text-muted-foreground">
-              <FileText className="h-5 w-5" />
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] font-medium text-foreground">{file.name}</div>
-            <div className="text-[11px] text-muted-foreground">{formatSize(file.size)} · Just now</div>
-            {uploadProgress != null && uploadProgress < 100 && (
-              <div className="mt-1 h-1 overflow-hidden rounded-full bg-gray-100">
-                <div className="h-full bg-primary transition-all" style={{ width: `${uploadProgress}%` }} />
+      {upload.isPending ? (
+        <div className="mt-3 flex items-center justify-center gap-2 rounded-[9px] border-[1.5px] border-dashed border-primary/40 py-3 text-[12px] font-semibold text-primary">
+          <Loader2 className="h-4 w-4 animate-spin" /> Uploading…
+        </div>
+      ) : file ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[10px] border border-[#DCFCE7] bg-[#F0FDF4] p-2.5">
+          <button
+            type="button"
+            onClick={() => void openUploadedDocument(file)}
+            aria-label={`View ${label}`}
+            className="shrink-0"
+          >
+            {isImage && !thumbnailFailed ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={file.url}
+                alt={label}
+                onError={() => setThumbnailFailed(true)}
+                className="h-12 w-12 rounded-md object-cover"
+              />
+            ) : (
+              <div className="flex h-12 w-12 flex-col items-center justify-center rounded-md bg-white text-primary">
+                <FileText className="h-5 w-5" />
+                <span className="text-[9px] font-bold">{isImage ? "IMG" : "PDF"}</span>
               </div>
             )}
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[12px] font-medium text-foreground">{file.fileName}</div>
+            <div className="text-[11px] text-success">{formatSize(file.sizeBytes)} · Uploaded</div>
           </div>
           <div className="flex shrink-0 gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 rounded-lg text-[11px]"
+              onClick={() => void openUploadedDocument(file)}
+            >
+              <Eye className="h-3 w-3" /> View
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -163,7 +151,7 @@ export function DocumentUploadCard({
           onDrop={(e) => {
             e.preventDefault();
             setDragActive(false);
-            handleFile(e.dataTransfer.files[0]);
+            void handleFile(e.dataTransfer.files[0]);
           }}
           className={cn(
             "mt-3 flex w-full items-center justify-center gap-2 rounded-[9px] border-[1.5px] border-dashed py-3 text-[12px] font-semibold transition-colors",
@@ -179,7 +167,11 @@ export function DocumentUploadCard({
         type="file"
         accept={accept}
         className="hidden"
-        onChange={(e) => handleFile(e.target.files?.[0])}
+        onChange={(e) => {
+          void handleFile(e.target.files?.[0]);
+          // Reset so picking the same file again (after Remove) still fires.
+          e.target.value = "";
+        }}
       />
     </div>
   );

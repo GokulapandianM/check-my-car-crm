@@ -1,9 +1,7 @@
 "use client";
 
-import { CheckCircle2, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -20,7 +18,6 @@ export interface BankDetailsFormValue {
   accountNumber: string;
   confirmAccountNumber: string;
   ifscCode: string;
-  branchName: string;
   accountType: OnboardingAccountType;
   upiId: string;
 }
@@ -29,23 +26,13 @@ export interface BankDetailsFormProps {
   value: BankDetailsFormValue;
   onChange: (patch: Partial<BankDetailsFormValue>) => void;
   banks: string[];
-  onIfscBlur?: (ifsc: string) => void;
-  isLookingUpIfsc?: boolean;
-  onVerifyUpi?: () => void;
-  isVerifyingUpi?: boolean;
-  upiVerified?: boolean;
 }
 
-/** Bank account + UPI section — account/confirm mismatch flagged live, IFSC lookup and UPI verify are hooks the page wires to real (mock) endpoints. */
+/** Bank account + optional UPI ID — account/confirm mismatch is flagged live. */
 export function BankDetailsForm({
   value,
   onChange,
   banks,
-  onIfscBlur,
-  isLookingUpIfsc = false,
-  onVerifyUpi,
-  isVerifyingUpi = false,
-  upiVerified = false,
 }: BankDetailsFormProps) {
   const accountMismatch =
     value.confirmAccountNumber.length > 0 && value.accountNumber !== value.confirmAccountNumber;
@@ -103,22 +90,9 @@ export function BankDetailsForm({
             <Input
               value={value.ifscCode}
               onChange={(e) => onChange({ ifscCode: e.target.value.toUpperCase() })}
-              onBlur={() => value.ifscCode && onIfscBlur?.(value.ifscCode)}
               placeholder="HDFC0001234"
               className="h-12 rounded-[10px] text-[14.5px] uppercase"
             />
-          </div>
-          <div>
-            <Label className="mb-2 block text-[13px] font-semibold">Branch</Label>
-            <div className="flex h-12 items-center rounded-[10px] bg-background px-[15px] text-[14.5px] text-muted-foreground">
-              {isLookingUpIfsc ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Looking up…
-                </span>
-              ) : (
-                value.branchName || "Auto-filled from IFSC"
-              )}
-            </div>
           </div>
           <div>
             <Label className="mb-2 block text-[13px] font-semibold">Account Type</Label>
@@ -132,31 +106,15 @@ export function BankDetailsForm({
       </div>
 
       <div>
-        <h3 className="mb-3 text-[15px] font-bold text-foreground">
-          UPI Details <span className="text-[13px] font-normal text-muted-foreground">— alternative</span>
-        </h3>
-        <div className="flex max-w-[420px] gap-2">
-          <Input
-            value={value.upiId}
-            onChange={(e) => onChange({ upiId: e.target.value })}
-            placeholder="name@upi"
-            className="h-12 rounded-[10px] text-[13.5px]"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onVerifyUpi}
-            disabled={!value.upiId || isVerifyingUpi}
-            className="h-12 shrink-0 gap-1.5 rounded-[10px] border-primary text-[13px] text-primary hover:bg-primary/5"
-          >
-            {isVerifyingUpi ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : upiVerified ? (
-              <CheckCircle2 className="h-4 w-4 text-success" />
-            ) : null}
-            {upiVerified ? "Verified" : "Verify"}
-          </Button>
-        </div>
+        <Label className="mb-2 block text-[13px] font-semibold">
+          UPI ID <span className="font-normal text-muted-foreground">(optional)</span>
+        </Label>
+        <Input
+          value={value.upiId}
+          onChange={(e) => onChange({ upiId: e.target.value.trim() })}
+          placeholder="name@okhdfcbank"
+          className="h-12 max-w-[420px] rounded-[10px] text-[13.5px]"
+        />
       </div>
     </div>
   );

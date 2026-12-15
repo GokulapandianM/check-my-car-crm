@@ -1,45 +1,17 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Download } from "lucide-react";
 import {
   bankDetailsSchema,
   type BankDetailsFormValues,
 } from "@/lib/validations/inspectorOnboarding";
 import { useInspectorOnboardingStore, type OnboardingData } from "@/lib/store/inspectorOnboardingStore";
 import { useBanks } from "@/lib/hooks/useBanks";
-import { useIfscLookup } from "@/lib/hooks/useIfscLookup";
-import { useVerifyUpi } from "@/lib/hooks/useVerifyUpi";
 import { BankDetailsForm } from "./BankDetailsForm";
-import { CommissionCalculator } from "./CommissionCalculator";
 import { DocumentUploadCard } from "./DocumentUploadCard";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import type { OnboardingPayoutFrequency } from "@/types/onboarding";
-
-const PAYOUT_FREQUENCY_OPTIONS: { value: OnboardingPayoutFrequency; label: string }[] = [
-  { value: "weekly", label: "Weekly (every Friday)" },
-  { value: "biweekly", label: "Bi-weekly (1st and 15th)" },
-  { value: "monthly", label: "Monthly (last working day)" },
-];
-
-const ANNUAL_TDS_THRESHOLD = 30000;
-// Assumes a modest baseline of one inspection a week — just enough to
-// give the auto-suggestion a real, data-driven basis instead of a
-// hardcoded guess. Purely a starting suggestion; the admin can always
-// override it afterward.
-const BASELINE_JOBS_PER_YEAR = 52;
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
@@ -52,16 +24,12 @@ export interface BankPayoutStepProps {
 
 export function BankPayoutStep({ onValidityChange }: BankPayoutStepProps) {
   const {
-    fullName, perInspectionRate,
-    bankAccountHolderName, bankName, accountNumber, confirmAccountNumber, ifscCode, branchName,
-    accountType, upiId, isUpiVerified, commissionPercent, payoutFrequency, tdsApplicable,
-    agreementFile, agreementSignedConsent, bgVerificationConsent, bankDetailsConfirmed, updateField,
+    fullName,
+    bankAccountHolderName, bankName, accountNumber, confirmAccountNumber, ifscCode,
+    accountType, upiId, agreementFile, agreementSignedConsent, bgVerificationConsent, bankDetailsConfirmed, updateField,
   } = useInspectorOnboardingStore();
 
   const { data: banksData } = useBanks();
-  const ifscLookup = useIfscLookup();
-  const verifyUpi = useVerifyUpi();
-  const hasAutoSuggestedTds = useRef(false);
 
   const {
     setValue,
@@ -72,8 +40,8 @@ export function BankPayoutStep({ onValidityChange }: BankPayoutStepProps) {
     mode: "onChange",
     defaultValues: {
       bankAccountHolderName: bankAccountHolderName || fullName,
-      bankName, accountNumber, confirmAccountNumber, ifscCode, branchName, accountType,
-      upiId, commissionPercent, payoutFrequency, tdsApplicable, agreementFile,
+      bankName, accountNumber, confirmAccountNumber, ifscCode, accountType,
+      upiId, agreementFile,
       agreementSignedConsent: (agreementSignedConsent as true) || undefined,
       bgVerificationConsent: (bgVerificationConsent as true) || undefined,
       bankDetailsConfirmed: (bankDetailsConfirmed as true) || undefined,
@@ -82,24 +50,18 @@ export function BankPayoutStep({ onValidityChange }: BankPayoutStepProps) {
 
   const values = watch();
 
+  // The holder name is pre-filled from Step 1's full name — persist that
+  // pre-fill too, or the final submit (which validates the store, not this
+  // form) would see an empty holder name the admin never had to touch.
+  useEffect(() => {
+    if (!bankAccountHolderName && fullName) updateField("bankAccountHolderName", fullName);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     onValidityChange(bankDetailsSchema.safeParse(values).success);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [values]);
-
-  // One-time suggestion, per Step 4's own spec ("auto-enabled if annual
-  // expected earnings > ₹30,000") — never re-fires once the admin has
-  // interacted with the toggle themselves.
-  useEffect(() => {
-    if (hasAutoSuggestedTds.current || values.tdsApplicable) return;
-    const estimatedAnnual = perInspectionRate * BASELINE_JOBS_PER_YEAR;
-    if (estimatedAnnual > ANNUAL_TDS_THRESHOLD) {
-      hasAutoSuggestedTds.current = true;
-      setValue("tdsApplicable", true, { shouldValidate: true });
-      updateField("tdsApplicable", true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // The 3 consent checkboxes are z.literal(true) fields — RHF needs
   // `true | undefined` (undefined = "unchecked", triggers the required
@@ -123,11 +85,6 @@ export function BankPayoutStep({ onValidityChange }: BankPayoutStepProps) {
     updateField(field, value);
   }
 
-  function handleToggleTds() {
-    hasAutoSuggestedTds.current = true;
-    setBoth("tdsApplicable", !values.tdsApplicable);
-  }
-
   return (
     <div className="flex flex-col gap-[22px]">
       <h3 className="text-[17px] font-bold text-foreground">Bank &amp; Payout Details</h3>
@@ -139,7 +96,6 @@ export function BankPayoutStep({ onValidityChange }: BankPayoutStepProps) {
           accountNumber: values.accountNumber ?? "",
           confirmAccountNumber: values.confirmAccountNumber ?? "",
           ifscCode: values.ifscCode ?? "",
-          branchName: values.branchName ?? "",
           accountType: values.accountType ?? "savings",
           upiId: values.upiId ?? "",
         }}
@@ -153,50 +109,10 @@ export function BankPayoutStep({ onValidityChange }: BankPayoutStepProps) {
           if ("upiId" in patch) setBoth("upiId", patch.upiId!);
         }}
         banks={banksData?.banks ?? []}
-        onIfscBlur={(ifsc) => ifscLookup.mutate(ifsc)}
-        isLookingUpIfsc={ifscLookup.isPending}
-        onVerifyUpi={() => values.upiId && verifyUpi.mutate(values.upiId)}
-        isVerifyingUpi={verifyUpi.isPending}
-        upiVerified={isUpiVerified}
       />
       <FieldError message={errors.confirmAccountNumber?.message} />
       <FieldError message={errors.ifscCode?.message} />
-
-      <div>
-        <h3 className="mb-3 text-[15px] font-bold text-foreground">Payout Configuration</h3>
-        <CommissionCalculator
-          commissionPercent={values.commissionPercent ?? 70}
-          onChange={(v) => setBoth("commissionPercent", v)}
-        />
-
-        <div className="mt-4">
-          <Label className="mb-2 block text-[13px] font-semibold">Payout Frequency</Label>
-          <Select
-            value={values.payoutFrequency}
-            onValueChange={(v) => setBoth("payoutFrequency", v as OnboardingPayoutFrequency)}
-          >
-            <SelectTrigger className="h-12 rounded-[10px] text-[14.5px]">
-              <SelectValue placeholder="Select frequency" />
-            </SelectTrigger>
-            <SelectContent>
-              {PAYOUT_FREQUENCY_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FieldError message={errors.payoutFrequency?.message} />
-        </div>
-
-        <label className="mt-4 flex cursor-pointer items-center gap-3">
-          <Switch checked={values.tdsApplicable} onCheckedChange={handleToggleTds} />
-          <span className="text-[13.5px] font-medium text-foreground">
-            TDS Applicable{" "}
-            <span className="font-normal text-muted-foreground">(auto-suggested if annual earnings &gt; ₹30,000)</span>
-          </span>
-        </label>
-      </div>
+      <FieldError message={errors.upiId?.message} />
 
       <div className="rounded-xl bg-background p-4">
         <h3 className="mb-3 text-[14px] font-bold text-foreground">Legal Agreements</h3>
@@ -206,19 +122,10 @@ export function BankPayoutStep({ onValidityChange }: BankPayoutStepProps) {
           required
           file={values.agreementFile ?? null}
           onChange={(file) => setBoth("agreementFile", file)}
-          accept="application/pdf"
+          accept="application/pdf,image/jpeg,image/png,image/webp"
           maxSizeMb={10}
         />
         <FieldError message={errors.agreementFile?.message as string | undefined} />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => window.open("/service-agreement-template.pdf", "_blank")}
-          className="mt-1.5 h-8 gap-1.5 rounded-lg text-[12px] text-primary hover:text-primary"
-        >
-          <Download className="h-3.5 w-3.5" /> Download Agreement Template
-        </Button>
 
         <div className="mt-3 flex flex-col gap-3">
           <label className="flex cursor-pointer items-start gap-2.5">
