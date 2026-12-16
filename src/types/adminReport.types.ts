@@ -10,7 +10,7 @@ export type InspectionItemStatus =
   | "damaged"
   | "not_checked";
 
-export type InspectionItemType = "status_select" | "number_input" | "composite" | "text_area";
+export type InspectionItemType = "status_select" | "number_input" | "composite" | "text_area" | "photo";
 
 export type InspectionRating = "excellent" | "good" | "fair" | "poor" | "critical";
 
