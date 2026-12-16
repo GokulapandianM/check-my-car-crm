@@ -33,6 +33,8 @@ export interface AdminBooking {
   // Only set for serviceType "used_car" — its only price points are
   // per-tier (see check-my-car-api's PACKAGE_PRICES).
   packageTier: AdminPackageTier | null;
+  // Car size the price was based on (used car / PDI); null on older bookings.
+  seatingCapacity?: 5 | 7 | null;
   status: AdminBookingStatus;
   scheduledDate: string;
   scheduledTimeSlot: string;

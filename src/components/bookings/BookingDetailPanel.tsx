@@ -334,10 +334,16 @@ export function BookingDetailPanel({ bookingId, onClose }: BookingDetailPanelPro
             <SectionLabel>Inspection Details</SectionLabel>
             <div className="mb-3 flex items-center gap-3">
               <StatusBadge variant="service" status={booking.serviceType} />
-              {booking.packageTier && (
-                <span className="rounded-md bg-[#F3F4F6] px-[9px] py-[3px] text-[11px] font-semibold capitalize text-[#374151]">
-                  {booking.packageTier}
+              {booking.seatingCapacity ? (
+                <span className="rounded-md bg-[#F3F4F6] px-[9px] py-[3px] text-[11px] font-semibold text-[#374151]">
+                  {booking.seatingCapacity} Seater
                 </span>
+              ) : (
+                booking.packageTier && (
+                  <span className="rounded-md bg-[#F3F4F6] px-[9px] py-[3px] text-[11px] font-semibold capitalize text-[#374151]">
+                    {booking.packageTier}
+                  </span>
+                )
               )}
               <span className="text-[13px] font-semibold text-[#374151]">
                 {formatSchedule(booking.scheduledDate, booking.scheduledTimeSlot)}
