@@ -20,6 +20,11 @@ export interface DetailPanelProps {
  * is the scrollable body. Callers own everything below the header, so
  * this same shell works for the Bookings detail panel now and future
  * Inspector/Customer detail panels later.
+ *
+ * Layering: kept at z-40/41 — above the sticky top bar (z-30) and the
+ * bookings bulk-action bar (z-35), but below Radix portals (z-50), so
+ * Select dropdowns and confirm dialogs opened from inside the panel appear
+ * on top of it instead of hidden behind it.
  */
 export function DetailPanel({ isOpen, onClose, title, children, width = "480px" }: DetailPanelProps) {
   useEffect(() => {
@@ -35,9 +40,9 @@ export function DetailPanel({ isOpen, onClose, title, children, width = "480px" 
 
   return (
     <>
-      <div onClick={onClose} className="fixed inset-0 z-[60] animate-expandIn bg-charcoal/40" aria-hidden />
+      <div onClick={onClose} className="fixed inset-0 z-40 animate-expandIn bg-charcoal/40" aria-hidden />
       <div
-        className="fixed right-0 top-0 z-[61] h-screen w-full animate-slideInRight overflow-y-auto bg-white shadow-[-8px_0_32px_rgba(17,24,39,0.18)] md:w-[var(--panel-width)]"
+        className="fixed right-0 top-0 z-[41] h-screen w-full animate-slideInRight overflow-y-auto bg-white shadow-[-8px_0_32px_rgba(17,24,39,0.18)] md:w-[var(--panel-width)]"
         style={{ "--panel-width": width } as React.CSSProperties}
         role="dialog"
         aria-modal="true"

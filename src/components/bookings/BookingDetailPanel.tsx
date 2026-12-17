@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
-import { MapPin } from "lucide-react";
-import toast from "react-hot-toast";
 import { DetailPanel } from "@/components/common/DetailPanel";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { ErrorState } from "@/components/common/ErrorState";
@@ -234,11 +232,16 @@ function TimelineSection({ booking }: { booking: AdminBooking }) {
   );
 }
 
-function cosmeticToast(action: string) {
-  // No SMS/WhatsApp/invoice-generation endpoint exists on the backend —
-  // an honest "not available yet" rather than a fake success message,
-  // since this now operates on real bookings, not mock ones.
-  toast(`${action} isn't available yet.`, { icon: "ℹ️" });
+// Opens a WhatsApp chat with the customer (WhatsApp Web on desktop, the
+// app on phones) with a booking message pre-typed for the admin to edit
+// and send — no WhatsApp Business API needed.
+function whatsAppLink(booking: AdminBooking): string {
+  const digits = booking.customer.phone.replace(/\D/g, "");
+  const phone = digits.length === 10 ? `91${digits}` : digits;
+  const message =
+    `Hi ${booking.customer.fullName}, this is Check My Car regarding your booking ${booking.bookingId} ` +
+    `on ${formatSchedule(booking.scheduledDate, booking.scheduledTimeSlot)}.`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 
 function NotesSection({ booking }: { booking: AdminBooking }) {
@@ -349,10 +352,7 @@ export function BookingDetailPanel({ bookingId, onClose }: BookingDetailPanelPro
                 {formatSchedule(booking.scheduledDate, booking.scheduledTimeSlot)}
               </span>
             </div>
-            <div className="mb-2.5 text-[12.5px] text-muted-foreground">{booking.address}</div>
-            <div className="flex h-[120px] items-center justify-center gap-1.5 rounded-[10px] border border-border bg-gradient-to-br from-[#EEF2F7] to-[#E5E7EB] text-[12px] text-muted-foreground">
-              <MapPin className="h-[18px] w-[18px]" strokeWidth={1.8} /> Map preview
-            </div>
+            <div className="text-[12.5px] text-muted-foreground">{booking.address}</div>
           </div>
 
           <div>
@@ -398,19 +398,10 @@ export function BookingDetailPanel({ bookingId, onClose }: BookingDetailPanelPro
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <Button type="button" variant="outline" className="h-10 rounded-[10px] text-[13px]" onClick={() => cosmeticToast("Resend SMS")}>
-              Resend SMS
-            </Button>
-            <Button type="button" variant="outline" className="h-10 rounded-[10px] text-[13px]" onClick={() => cosmeticToast("Send WhatsApp")}>
-              Send WhatsApp
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 rounded-[10px] text-[13px]"
-              onClick={() => cosmeticToast("Invoice download")}
-            >
-              Download Invoice
+            <Button asChild variant="outline" className="h-10 rounded-[10px] text-[13px]">
+              <a href={whatsAppLink(booking)} target="_blank" rel="noopener noreferrer">
+                Send WhatsApp
+              </a>
             </Button>
             <Button
               type="button"

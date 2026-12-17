@@ -447,7 +447,7 @@ export default function BookingsPage() {
       </div>
 
       {selectedIds.length > 0 && (
-        <div className="fixed inset-x-4 bottom-[22px] z-[55] flex flex-wrap items-center justify-between gap-3.5 rounded-xl bg-charcoal px-[18px] py-3 text-white shadow-[0_12px_32px_rgba(17,24,39,0.28)] md:left-[280px] md:right-[26px]">
+        <div className="fixed inset-x-4 bottom-[22px] z-[35] flex flex-wrap items-center justify-between gap-3.5 rounded-xl bg-charcoal px-[18px] py-3 text-white shadow-[0_12px_32px_rgba(17,24,39,0.28)] md:left-[280px] md:right-[26px]">
           <span className="text-[13.5px] font-semibold">{selectedIds.length} selected</span>
           <div className="flex flex-wrap gap-2.5">
             <DropdownMenu>
