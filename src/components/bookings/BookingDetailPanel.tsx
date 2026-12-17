@@ -6,6 +6,8 @@ import { DetailPanel } from "@/components/common/DetailPanel";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { ErrorState } from "@/components/common/ErrorState";
 import { Button } from "@/components/ui/button";
+import toast from "react-hot-toast";
+import { downloadFile } from "@/lib/utils/downloadFile";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAdminBookingQuery } from "@/lib/hooks/useAdminBookingQuery";
@@ -232,6 +234,36 @@ function TimelineSection({ booking }: { booking: AdminBooking }) {
   );
 }
 
+// Only offered once money has actually moved (paid, or paid then refunded)
+// — a receipt for an unpaid booking would be meaningless.
+function DownloadReceiptButton({ booking }: { booking: AdminBooking }) {
+  const [busy, setBusy] = useState(false);
+  if (booking.paymentStatus !== "paid" && booking.paymentStatus !== "refunded") return null;
+
+  async function handleDownload() {
+    setBusy(true);
+    try {
+      await downloadFile(`/admin/payments/bookings/${booking._id}/receipt`, `Receipt-${booking.bookingId}.pdf`);
+    } catch {
+      toast.error("Couldn't download the receipt. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className="h-10 rounded-[10px] text-[13px]"
+      disabled={busy}
+      onClick={() => void handleDownload()}
+    >
+      {busy ? "Preparing…" : "Download Receipt"}
+    </Button>
+  );
+}
+
 // Opens a WhatsApp chat with the customer (WhatsApp Web on desktop, the
 // app on phones) with a booking message pre-typed for the admin to edit
 // and send — no WhatsApp Business API needed.
@@ -403,6 +435,7 @@ export function BookingDetailPanel({ bookingId, onClose }: BookingDetailPanelPro
                 Send WhatsApp
               </a>
             </Button>
+            <DownloadReceiptButton booking={booking} />
             <Button
               type="button"
               variant="outline"

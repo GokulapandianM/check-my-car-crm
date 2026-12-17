@@ -70,7 +70,9 @@ async function refreshAccessToken(): Promise<string> {
 }
 
 rawClient.interceptors.response.use(
-  (response) => response.data.data,
+  // File downloads (responseType "blob") aren't wrapped in the JSON
+  // envelope — hand back the file itself.
+  (response) => (response.config.responseType === "blob" ? response.data : response.data.data),
   async (error: AxiosError) => {
     const originalRequest = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
 
