@@ -31,8 +31,8 @@ const ROLE_LABELS: Record<string, string> = { admin: "Admin", super_admin: "Supe
 // server is the source of truth for what's charged; this is a read-only
 // reference for the team.
 const PRICES = [
-  { service: "Used Car Inspection", five: 2000, seven: 2500 },
-  { service: "New Car PDI", five: 2500, seven: 3000 },
+  { service: "Used Car Inspection", five: 1999, seven: 2499 },
+  { service: "New Car PDI", five: 2499, seven: 2999 },
 ];
 
 const BUSINESS = [
