@@ -3,10 +3,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { adminStatsApi } from "@/lib/api/adminStats.api";
 
-export function useAdminStatsQuery() {
+export function useAdminStatsQuery(options: { refetchInterval?: number } = {}) {
   return useQuery({
     queryKey: ["admin", "stats", "dashboard"],
     queryFn: () => adminStatsApi.getDashboardStats(),
+    refetchInterval: options.refetchInterval,
   });
 }
 

@@ -22,7 +22,8 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils/cn";
-import { NAV_GROUPS, type CRMUser } from "./CRMSidebar";
+import { BADGE_TITLES, NAV_GROUPS, type CRMUser } from "./CRMSidebar";
+import { useNavBadges } from "@/lib/hooks/useNavBadges";
 
 export interface CRMTopBarProps {
   title: string;
@@ -66,6 +67,7 @@ export function CRMTopBar({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
+  const badges = useNavBadges();
 
   // Bookings' own search already matches booking ID, customer name/phone,
   // and vehicle registration — the richest real search target this app
@@ -149,6 +151,7 @@ export function CRMTopBar({
                     const active =
                       pathname === item.href || (item.href !== "/" && pathname?.startsWith(`${item.href}/`));
                     const Icon = item.icon;
+                    const badge = item.badgeKey ? badges[item.badgeKey] : undefined;
                     return (
                       <Link
                         key={item.href}
@@ -164,9 +167,12 @@ export function CRMTopBar({
                       >
                         <Icon className="h-[18px] w-[18px] shrink-0" />
                         <span className="flex-1 whitespace-nowrap">{item.label}</span>
-                        {item.badge != null && (
-                          <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-[5px] text-[10px] font-bold text-white">
-                            {item.badge}
+                        {badge != null && item.badgeKey && (
+                          <span
+                            title={`${badge} ${BADGE_TITLES[item.badgeKey]}`}
+                            className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-[5px] text-[10px] font-bold text-white"
+                          >
+                            {badge > 99 ? "99+" : badge}
                           </span>
                         )}
                       </Link>

@@ -14,20 +14,25 @@ export interface Admin {
   initials: string;
 }
 
+function initialsOf(fullName: string): string {
+  return (
+    fullName
+      .split(" ")
+      .filter(Boolean)
+      .map((part) => part[0])
+      .join("")
+      .toUpperCase()
+      .slice(0, 2) || "A"
+  );
+}
+
 function toAdmin(user: AuthUser): Admin {
   return {
     id: user.id,
     name: user.fullName,
     email: user.email,
     role: user.role,
-    initials:
-      user.fullName
-        .split(" ")
-        .filter(Boolean)
-        .map((part) => part[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2) || "A",
+    initials: initialsOf(user.fullName),
   };
 }
 
@@ -50,6 +55,9 @@ interface AdminAuthActions {
   initializeAuth: () => Promise<void>;
   setHasHydrated: (value: boolean) => void;
   setAccessToken: (token: string) => void;
+  // After the admin renames themselves in Settings, so the sidebar and
+  // avatar update without a reload.
+  setAdminName: (fullName: string) => void;
   clearAuth: () => void;
 }
 
@@ -133,6 +141,11 @@ export const useAuthStore = create<AdminAuthState>()(
       setHasHydrated: (value) => set({ hasHydrated: value }),
 
       setAccessToken: (token) => set({ accessToken: token }),
+
+      setAdminName: (fullName) => {
+        const admin = get().admin;
+        if (admin) set({ admin: { ...admin, name: fullName, initials: initialsOf(fullName) } });
+      },
 
       clearAuth: () =>
         set({ admin: null, accessToken: null, refreshToken: null, isAuthenticated: false }),

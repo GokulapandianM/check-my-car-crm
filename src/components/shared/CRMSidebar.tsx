@@ -11,9 +11,11 @@ import {
   UserCircle,
   CreditCard,
   LogOut,
+  Settings,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { useNavBadges, type NavBadgeKey } from "@/lib/hooks/useNavBadges";
 
 export interface CRMUser {
   name: string;
@@ -30,7 +32,8 @@ export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  badge?: number;
+  // Which live count to show (see useNavBadges) — never a hardcoded number.
+  badgeKey?: NavBadgeKey;
 }
 
 export interface NavGroup {
@@ -53,8 +56,8 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "OPERATIONS",
     items: [
-      { href: "/bookings", label: "Bookings", icon: Calendar, badge: 8 },
-      { href: "/inspections", label: "Inspections", icon: ClipboardCheck, badge: 5 },
+      { href: "/bookings", label: "Bookings", icon: Calendar, badgeKey: "pendingBookings" },
+      { href: "/inspections", label: "Inspections", icon: ClipboardCheck, badgeKey: "inProgressInspections" },
       { href: "/reports", label: "Reports", icon: FileText },
     ],
   },
@@ -69,7 +72,16 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "FINANCE",
     items: [{ href: "/payments", label: "Payments", icon: CreditCard }],
   },
+  {
+    label: "SYSTEM",
+    items: [{ href: "/settings", label: "Settings", icon: Settings }],
+  },
 ];
+
+export const BADGE_TITLES: Record<NavBadgeKey, string> = {
+  pendingBookings: "waiting for an inspector",
+  inProgressInspections: "in progress",
+};
 
 /**
  * Desktop (≥1024px): full 240px sidebar. Tablet (768–1023px): 64px
@@ -79,6 +91,7 @@ export const NAV_GROUPS: NavGroup[] = [
  */
 export function CRMSidebar({ user, onLogout }: CRMSidebarProps) {
   const pathname = usePathname();
+  const badges = useNavBadges();
 
   return (
     <aside className="sticky top-0 hidden h-screen shrink-0 flex-col bg-charcoal md:flex md:w-16 lg:w-60">
@@ -121,6 +134,7 @@ export function CRMSidebar({ user, onLogout }: CRMSidebarProps) {
             {group.items.map((item) => {
               const active = pathname === item.href || (item.href !== "/" && pathname?.startsWith(`${item.href}/`));
               const Icon = item.icon;
+              const badge = item.badgeKey ? badges[item.badgeKey] : undefined;
               return (
                 <Link
                   key={item.href}
@@ -138,9 +152,12 @@ export function CRMSidebar({ user, onLogout }: CRMSidebarProps) {
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" />
                   <span className="hidden flex-1 whitespace-nowrap lg:inline">{item.label}</span>
-                  {item.badge != null && (
-                    <span className="hidden h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-[5px] text-[10px] font-bold text-white lg:inline-flex">
-                      {item.badge}
+                  {badge != null && item.badgeKey && (
+                    <span
+                      title={`${badge} ${BADGE_TITLES[item.badgeKey]}`}
+                      className="hidden h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-[5px] text-[10px] font-bold text-white lg:inline-flex"
+                    >
+                      {badge > 99 ? "99+" : badge}
                     </span>
                   )}
                 </Link>
